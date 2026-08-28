@@ -13,3 +13,7 @@ java/res/raw/mozc.data
 java/src/org/futo/inputmethod/keyboard/internal/KeyboardTextsTable.java
 
 atl/
+
+# Go (bamboo-go)
+native/bamboo-go/prebuilt/
+java/src/main/jniLibs/
