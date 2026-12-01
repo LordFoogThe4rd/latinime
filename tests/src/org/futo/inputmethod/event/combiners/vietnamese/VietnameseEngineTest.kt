@@ -88,6 +88,14 @@ class VietnameseEngineTest {
         }
     }
 
+    // Constructed with the backspace setting pinned; reading it from the
+    // DataStore would make these tests depend on the installed app's state.
+    private fun telex(deleteWholeChar: Boolean = false) =
+        VietTelexCombiner { deleteWholeChar }
+
+    private fun vni(deleteWholeChar: Boolean = false) =
+        VNICombiner { deleteWholeChar }
+
     private fun keyEvent(cp: Int, keyCode: Int) =
         Event.createSoftwareKeypressEvent(cp, keyCode, 0, 0, false)
 
@@ -111,7 +119,7 @@ class VietnameseEngineTest {
     @Test
     fun telexCombinerMatchesBambooCorpus() {
         for (c in telexCases) {
-            val combiner = VietTelexCombiner()
+            val combiner = telex()
             type(combiner, c.input, fullwidthDigits = false)
             assertEquals("${c.id} ${c.input}", c.expected,
                 combiner.getCombiningStateFeedback()?.toString())
@@ -121,7 +129,7 @@ class VietnameseEngineTest {
     @Test
     fun vniCombinerMatchesBambooCorpus() {
         for (c in vniCases) {
-            val combiner = VNICombiner()
+            val combiner = vni()
             // ASCII digits are passthrough at the combiner level; the corpus
             // digit modifiers are fed as fullwidth digits (combiner converts
             // them back to ASCII for the engine).
@@ -138,7 +146,7 @@ class VietnameseEngineTest {
     @Test
     fun vniFullwidthDigitSequenceProducesViet() {
         // C1: [V][i][e][t][U+FF15][U+FF16] -> "Việt", all events consumed.
-        val combiner = VNICombiner()
+        val combiner = vni()
         type(combiner, "Viet\uFF15\uFF16", fullwidthDigits = true)
         assertEquals("Việt", combiner.getCombiningStateFeedback()?.toString())
     }
@@ -146,7 +154,7 @@ class VietnameseEngineTest {
     @Test
     fun vniAsciiDigitPassesThroughUnconsumed() {
         // C2: ASCII digits always pass through; the engine never sees them.
-        val combiner = VNICombiner()
+        val combiner = vni()
         type(combiner, "viet", fullwidthDigits = false)
         assertEquals("viet", combiner.getCombiningStateFeedback()?.toString())
 
@@ -155,26 +163,10 @@ class VietnameseEngineTest {
         assertEquals("viet", combiner.getCombiningStateFeedback()?.toString())
     }
 
-    /**
-     * NOT ISOLATED FROM DEVICE STATE — this test fails if the
-     * "delete whole character on backspace" toggle is enabled on the device.
-     *
-     * VietTelexCombiner.processEvent picks between nativeRemoveLastChar and
-     * nativeRemoveLastOutputChar by reading
-     * VietnameseIMESettings.DeleteWholeCharOnBackspace through DataStoreHelper
-     * at keypress time. This test never sets it, so it reads whatever the
-     * installed app has stored and asserts the default (false) behaviour of
-     * stepping back one keystroke. With the toggle on it deletes the whole
-     * output character instead and the first assertion below fails with
-     * expected:<viêt> but was:<việ>.
-     *
-     * Fixing this properly means injecting the setting into the combiner rather
-     * than reading it from the global DataStore, so the test can pin it.
-     */
     @Test
     fun telexBackspaceStepsComposition() {
         // C3: vietej -> việt; DEL -> viêt; DEL -> viet.
-        val combiner = VietTelexCombiner()
+        val combiner = telex()
         type(combiner, "vietej", fullwidthDigits = false)
         assertEquals("việt", combiner.getCombiningStateFeedback()?.toString())
 
@@ -188,10 +180,23 @@ class VietnameseEngineTest {
     }
 
     @Test
+    fun telexBackspaceDeletesWholeCharWhenEnabled() {
+        // Same keystrokes as above with the setting on: DEL drops the whole
+        // output character instead of stepping back one keystroke.
+        val combiner = telex(deleteWholeChar = true)
+        type(combiner, "vietej", fullwidthDigits = false)
+        assertEquals("việt", combiner.getCombiningStateFeedback()?.toString())
+
+        val result = combiner.processEvent(null, delete())
+        assertTrue(result.isConsumed())
+        assertEquals("việ", combiner.getCombiningStateFeedback()?.toString())
+    }
+
+    @Test
     fun spaceAndPunctuationReturnResetEvent() {
         // C4: space / punctuation -> reset event (chain commits the word),
         // feedback preserved for the commit.
-        val combiner = VietTelexCombiner()
+        val combiner = telex()
         type(combiner, "vietej", fullwidthDigits = false)
         assertEquals("việt", combiner.getCombiningStateFeedback()?.toString())
 
@@ -210,7 +215,7 @@ class VietnameseEngineTest {
     fun backspaceToEmptyThenRetype() {
         // C5: DEL back through every snapshot to empty, then a fresh
         // composition works.
-        val combiner = VietTelexCombiner()
+        val combiner = telex()
         type(combiner, "vietej", fullwidthDigits = false)
         assertEquals("việt", combiner.getCombiningStateFeedback()?.toString())
 

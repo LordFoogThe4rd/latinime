@@ -7,7 +7,12 @@ import org.futo.inputmethod.latin.common.Constants
 import org.futo.inputmethod.latin.uix.DataStoreHelper
 import java.util.ArrayList
 
-class VietTelexCombiner : Combiner {
+class VietTelexCombiner(
+    // Read per keypress, not cached, so toggling the setting applies immediately.
+    // Injected so tests can pin it instead of inheriting the device's stored value.
+    private val deleteWholeCharOnBackspace: () -> Boolean =
+        { DataStoreHelper.getSetting(VietnameseIMESettings.DeleteWholeCharOnBackspace) }
+) : Combiner {
     private var handle: Long = 0
     private var feedback: String = ""
 
@@ -26,7 +31,7 @@ class VietTelexCombiner : Combiner {
 
         if (!(keypress in 'A'..'Z' || keypress in 'a'..'z')) {
             if (feedback.isNotEmpty() && event.mKeyCode == Constants.CODE_DELETE) {
-                if (DataStoreHelper.getSetting(VietnameseIMESettings.DeleteWholeCharOnBackspace)) {
+                if (deleteWholeCharOnBackspace()) {
                     BambooEngine.nativeRemoveLastOutputChar(handle)
                     feedback = BambooEngine.nativeOutput(handle)
                 } else {
